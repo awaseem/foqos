@@ -31,30 +31,31 @@ struct SoftUnblockGrant: Codable, Equatable, Identifiable {
 
 struct SoftUnblockSessionState: Codable, Equatable {
   static let maximumUnblockCountRange = 1...10
-  static let allowanceResetIntervalRangeInHours = 1...24
+  static let allowanceResetIntervalRangeInMinutes = 1...1440
 
   let sessionId: String
   let profileId: UUID
   let maximumUnblockCount: Int
-  let allowanceResetIntervalInHours: Int?
+  let allowanceResetIntervalInMinutes: Int?
   var allowanceWindowStartedAt: Date
   var nextAllowanceResetAt: Date?
-  var usedUnblockCount: Int
+  /// One entry per open in the current window, so each app or category has its own allowance.
+  var usedResources: [SoftUnblockResource]
 
-  var remainingUnblockCount: Int {
-    max(maximumUnblockCount - usedUnblockCount, 0)
+  func remainingUnblockCount(for resource: SoftUnblockResource) -> Int {
+    max(maximumUnblockCount - usedResources.filter { $0 == resource }.count, 0)
   }
 
   @discardableResult
   mutating func resetAllowanceIfNeeded(at date: Date) -> Bool {
-    guard let allowanceResetIntervalInHours,
+    guard let allowanceResetIntervalInMinutes,
       let nextAllowanceResetAt,
       date >= nextAllowanceResetAt
     else {
       return false
     }
 
-    let interval = TimeInterval(allowanceResetIntervalInHours * 60 * 60)
+    let interval = TimeInterval(allowanceResetIntervalInMinutes * 60)
     let elapsedIntervals = Int(date.timeIntervalSince(nextAllowanceResetAt) / interval) + 1
     allowanceWindowStartedAt = nextAllowanceResetAt.addingTimeInterval(
       TimeInterval(elapsedIntervals - 1) * interval
@@ -62,7 +63,7 @@ struct SoftUnblockSessionState: Codable, Equatable {
     self.nextAllowanceResetAt = nextAllowanceResetAt.addingTimeInterval(
       TimeInterval(elapsedIntervals) * interval
     )
-    usedUnblockCount = 0
+    usedResources = []
     return true
   }
 
@@ -70,5 +71,29 @@ struct SoftUnblockSessionState: Codable, Equatable {
     guard date >= allowanceWindowStartedAt else { return false }
     guard let nextAllowanceResetAt else { return true }
     return date < nextAllowanceResetAt
+  }
+}
+
+extension SoftUnblockSessionState {
+  private enum LegacyCodingKeys: String, CodingKey {
+    case allowanceResetIntervalInHours
+  }
+
+  // Sessions can outlive an app update, so state saved by older builds must still decode.
+  // Otherwise expiring grants would no longer find their session and apps would stay unblocked.
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    let legacyContainer = try decoder.container(keyedBy: LegacyCodingKeys.self)
+    sessionId = try container.decode(String.self, forKey: .sessionId)
+    profileId = try container.decode(UUID.self, forKey: .profileId)
+    maximumUnblockCount = try container.decode(Int.self, forKey: .maximumUnblockCount)
+    allowanceResetIntervalInMinutes =
+      try container.decodeIfPresent(Int.self, forKey: .allowanceResetIntervalInMinutes)
+      ?? legacyContainer.decodeIfPresent(Int.self, forKey: .allowanceResetIntervalInHours)
+      .map { $0 * 60 }
+    allowanceWindowStartedAt = try container.decode(Date.self, forKey: .allowanceWindowStartedAt)
+    nextAllowanceResetAt = try container.decodeIfPresent(Date.self, forKey: .nextAllowanceResetAt)
+    usedResources =
+      try container.decodeIfPresent([SoftUnblockResource].self, forKey: .usedResources) ?? []
   }
 }

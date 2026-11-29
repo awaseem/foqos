@@ -28,7 +28,7 @@ struct SoftUnblockSessionLifecycleHandler: BlockingSessionLifecycleHandler {
       sessionId: context.sessionId,
       profileId: context.profileId,
       maximumUnblockCount: configuration.maximumUnblockCount,
-      allowanceResetIntervalInHours: configuration.allowanceResetIntervalInHours,
+      allowanceResetIntervalInMinutes: configuration.allowanceResetIntervalInMinutes,
       startedAt: context.startedAt
     )
   }

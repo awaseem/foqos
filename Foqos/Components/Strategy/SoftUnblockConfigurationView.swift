@@ -10,8 +10,8 @@ struct SoftUnblockConfigurationView: View {
 
   @State private var maximumUnblockCount: Int
   @State private var accessDurationInMinutes: Int
-  @State private var allowanceResetIntervalInHours: Int?
-  @State private var lastAllowanceResetIntervalInHours: Int
+  @State private var allowanceResetIntervalInMinutes: Int?
+  @State private var lastAllowanceResetIntervalInMinutes: Int
 
   init(
     profileName: String,
@@ -26,12 +26,12 @@ struct SoftUnblockConfigurationView: View {
     _accessDurationInMinutes = State(
       initialValue: initialConfiguration.accessDurationInMinutes
     )
-    _allowanceResetIntervalInHours = State(
-      initialValue: initialConfiguration.allowanceResetIntervalInHours
+    _allowanceResetIntervalInMinutes = State(
+      initialValue: initialConfiguration.allowanceResetIntervalInMinutes
     )
-    _lastAllowanceResetIntervalInHours = State(
-      initialValue: initialConfiguration.allowanceResetIntervalInHours
-        ?? SoftUnblockStrategyData.defaultEnabledAllowanceResetIntervalInHours
+    _lastAllowanceResetIntervalInMinutes = State(
+      initialValue: initialConfiguration.allowanceResetIntervalInMinutes
+        ?? SoftUnblockStrategyData.defaultEnabledAllowanceResetIntervalInMinutes
     )
   }
 
@@ -44,7 +44,7 @@ struct SoftUnblockConfigurationView: View {
               Text("Temporary Access")
                 .font(.title2.bold())
 
-              Text("Choose how many times blocked apps can open, and for how long.")
+              Text("Choose how many times each blocked app can open, and for how long.")
                 .font(.callout)
                 .foregroundColor(.secondary)
             }
@@ -53,7 +53,7 @@ struct SoftUnblockConfigurationView: View {
               Text("Allowed Opens")
                 .font(.headline)
 
-              Text("Each time you open a blocked app or category, it uses one.")
+              Text("Each app or category gets its own opens. Opening one uses one of its opens.")
                 .font(.caption)
                 .foregroundColor(.secondary)
 
@@ -86,13 +86,14 @@ struct SoftUnblockConfigurationView: View {
                 in: Double(
                   SoftUnblockStrategyData.durationRange.lowerBound)...Double(
                     SoftUnblockStrategyData.durationRange.upperBound),
-                step: 5
+                step: 1
               )
               .tint(themeManager.themeColor)
               .sensoryFeedback(.selection, trigger: accessDurationInMinutes)
+              .accessibilityValue(formattedDuration)
 
               HStack {
-                Text("5m")
+                Text("1m")
                 Spacer()
                 Text("1h")
               }
@@ -116,24 +117,24 @@ struct SoftUnblockConfigurationView: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
 
-              if allowanceResetIntervalInHours != nil {
+              if allowanceResetIntervalInMinutes != nil {
                 Text(formattedResetInterval)
                   .font(.system(size: 40, weight: .bold, design: .rounded))
                   .contentTransition(.numericText())
 
                 Slider(
                   value: resetIntervalBinding,
-                  in: resetIntervalRange,
+                  in: 0...Double(resetIntervalPresets.count - 1),
                   step: 1
                 )
                 .tint(themeManager.themeColor)
-                .sensoryFeedback(.selection, trigger: allowanceResetIntervalInHours)
+                .sensoryFeedback(.selection, trigger: allowanceResetIntervalInMinutes)
                 .accessibilityValue(formattedResetInterval)
 
                 HStack {
-                  Text("1h")
+                  Text(Self.shortDuration(resetIntervalPresets.first ?? 0))
                   Spacer()
-                  Text("24h")
+                  Text(Self.shortDuration(resetIntervalPresets.last ?? 0))
                 }
                 .font(.caption2)
                 .foregroundColor(.secondary)
@@ -151,6 +152,16 @@ struct SoftUnblockConfigurationView: View {
           .padding(.bottom, 16)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .onChange(of: accessDurationInMinutes) {
+        // The reset must stay longer than the open time, or apps would never lock.
+        guard lastAllowanceResetIntervalInMinutes <= accessDurationInMinutes,
+          let interval = resetIntervalPresets.first
+        else { return }
+        lastAllowanceResetIntervalInMinutes = interval
+        if allowanceResetIntervalInMinutes != nil {
+          allowanceResetIntervalInMinutes = interval
+        }
+      }
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
           Button(action: { dismiss() }) {
@@ -172,7 +183,7 @@ struct SoftUnblockConfigurationView: View {
         SoftUnblockStrategyData(
           accessDurationInMinutes: accessDurationInMinutes,
           maximumUnblockCount: maximumUnblockCount,
-          allowanceResetIntervalInHours: allowanceResetIntervalInHours
+          allowanceResetIntervalInMinutes: allowanceResetIntervalInMinutes
         )
       )
       dismiss()
@@ -188,48 +199,56 @@ struct SoftUnblockConfigurationView: View {
 
   private var resetEnabledBinding: Binding<Bool> {
     Binding(
-      get: { allowanceResetIntervalInHours != nil },
+      get: { allowanceResetIntervalInMinutes != nil },
       set: { isEnabled in
-        allowanceResetIntervalInHours = isEnabled ? lastAllowanceResetIntervalInHours : nil
+        allowanceResetIntervalInMinutes = isEnabled ? lastAllowanceResetIntervalInMinutes : nil
       }
     )
+  }
+
+  private var resetIntervalPresets: [Int] {
+    SoftUnblockStrategyData.resetIntervalPresets(longerThan: accessDurationInMinutes)
   }
 
   private var resetIntervalBinding: Binding<Double> {
     Binding(
-      get: { Double(allowanceResetIntervalInHours ?? lastAllowanceResetIntervalInHours) },
+      get: {
+        let interval = allowanceResetIntervalInMinutes ?? lastAllowanceResetIntervalInMinutes
+        // Values saved before presets existed snap to the next preset up.
+        let index = resetIntervalPresets.firstIndex { $0 >= interval }
+        return Double(index ?? resetIntervalPresets.count - 1)
+      },
       set: { value in
-        let interval = Int(value)
-        allowanceResetIntervalInHours = interval
-        lastAllowanceResetIntervalInHours = interval
+        let interval = resetIntervalPresets[Int(value)]
+        allowanceResetIntervalInMinutes = interval
+        lastAllowanceResetIntervalInMinutes = interval
       }
     )
   }
 
-  private var resetIntervalRange: ClosedRange<Double> {
-    let range = SoftUnblockStrategyData.allowanceResetIntervalRangeInHours
-    return Double(range.lowerBound)...Double(range.upperBound)
-  }
-
   private var formattedDuration: String {
-    accessDurationInMinutes == 60 ? "1 hour" : "\(accessDurationInMinutes) minutes"
+    Self.formattedDuration(accessDurationInMinutes)
   }
 
   private var formattedResetInterval: String {
-    let interval = allowanceResetIntervalInHours ?? lastAllowanceResetIntervalInHours
-    return interval == 1 ? "1 hour" : "\(interval) hours"
+    Self.formattedDuration(allowanceResetIntervalInMinutes ?? lastAllowanceResetIntervalInMinutes)
   }
 
   private var resetDescription: String {
-    guard let allowanceResetIntervalInHours else {
+    guard allowanceResetIntervalInMinutes != nil else {
       return "Your opens do not reset during this session."
     }
 
-    if allowanceResetIntervalInHours == 1 {
-      return "You get all your opens back every hour."
-    }
+    return "Each app gets its opens back every \(formattedResetInterval)."
+  }
 
-    return "You get all your opens back every \(allowanceResetIntervalInHours) hours."
+  private static func formattedDuration(_ minutes: Int) -> String {
+    Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+  }
+
+  private static func shortDuration(_ minutes: Int) -> String {
+    Duration.seconds(minutes * 60).formatted(
+      .units(allowed: [.hours, .minutes], width: .narrow))
   }
 }
 
@@ -239,7 +258,7 @@ struct SoftUnblockConfigurationView: View {
     initialConfiguration: SoftUnblockStrategyData(
       accessDurationInMinutes: 15,
       maximumUnblockCount: 3,
-      allowanceResetIntervalInHours: 6
+      allowanceResetIntervalInMinutes: 360
     ),
     onStart: { _ in }
   )

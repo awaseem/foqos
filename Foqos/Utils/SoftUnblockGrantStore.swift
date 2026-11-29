@@ -37,12 +37,12 @@ enum SoftUnblockGrantStore {
     sessionId: String,
     profileId: UUID,
     maximumUnblockCount: Int,
-    allowanceResetIntervalInHours: Int?,
+    allowanceResetIntervalInMinutes: Int?,
     startedAt: Date
   ) {
     clearAll()
 
-    let resetInterval = normalizedResetInterval(allowanceResetIntervalInHours)
+    let resetInterval = normalizedResetInterval(allowanceResetIntervalInMinutes)
     let state = SoftUnblockSessionState(
       sessionId: sessionId,
       profileId: profileId,
@@ -50,12 +50,12 @@ enum SoftUnblockGrantStore {
         max(maximumUnblockCount, SoftUnblockSessionState.maximumUnblockCountRange.lowerBound),
         SoftUnblockSessionState.maximumUnblockCountRange.upperBound
       ),
-      allowanceResetIntervalInHours: resetInterval,
+      allowanceResetIntervalInMinutes: resetInterval,
       allowanceWindowStartedAt: startedAt,
       nextAllowanceResetAt: resetInterval.map {
-        startedAt.addingTimeInterval(TimeInterval($0 * 60 * 60))
+        startedAt.addingTimeInterval(TimeInterval($0 * 60))
       },
-      usedUnblockCount: 0
+      usedResources: []
     )
     saveActiveSession(state)
   }
@@ -64,13 +64,13 @@ enum SoftUnblockGrantStore {
     guard var session = currentSession(at: grant.createdAt),
       session.sessionId == grant.sessionId,
       session.profileId == grant.profileId,
-      session.remainingUnblockCount > 0,
+      session.remainingUnblockCount(for: grant.resource) > 0,
       let grantData = try? JSONEncoder().encode(grant)
     else {
       return false
     }
 
-    session.usedUnblockCount += 1
+    session.usedResources.append(grant.resource)
     guard let sessionData = try? JSONEncoder().encode(session) else { return false }
 
     suite.set(grantData, forKey: grantKey(sessionId: grant.sessionId, grantId: grant.id))
@@ -85,12 +85,12 @@ enum SoftUnblockGrantStore {
     guard var session = activeSession,
       session.sessionId == sessionId,
       session.containsAllowanceUse(createdAt: issuedGrant.createdAt),
-      session.usedUnblockCount > 0
+      let usedIndex = session.usedResources.firstIndex(of: issuedGrant.resource)
     else {
       return
     }
 
-    session.usedUnblockCount -= 1
+    session.usedResources.remove(at: usedIndex)
     saveActiveSession(session)
   }
 
@@ -201,7 +201,7 @@ enum SoftUnblockGrantStore {
 
   private static func normalizedResetInterval(_ interval: Int?) -> Int? {
     guard let interval,
-      SoftUnblockSessionState.allowanceResetIntervalRangeInHours.contains(interval)
+      SoftUnblockSessionState.allowanceResetIntervalRangeInMinutes.contains(interval)
     else {
       return nil
     }
