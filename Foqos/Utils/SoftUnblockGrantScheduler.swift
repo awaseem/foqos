@@ -18,9 +18,10 @@ enum SoftUnblockGrantScheduler {
     let dateComponents: Set<Calendar.Component> = [
       .year, .month, .day, .hour, .minute, .second,
     ]
+    // Screen Time rejects intervals under 15 minutes, which short opens just after midnight hit.
     let intervalStart = calendar.dateComponents(
       dateComponents,
-      from: calendar.startOfDay(for: now)
+      from: min(calendar.startOfDay(for: now), grant.expiresAt.addingTimeInterval(-15 * 60))
     )
     let intervalEnd = calendar.dateComponents(
       dateComponents,

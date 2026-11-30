@@ -3,16 +3,19 @@ import Foundation
 struct SoftUnblockStrategyData: Codable, Equatable {
   static let defaultDurationInMinutes = 15
   static let defaultMaximumUnblockCount = 3
-  static let defaultAllowanceResetIntervalInHours: Int? = nil
-  static let defaultEnabledAllowanceResetIntervalInHours = 6
-  static let durationRange = 5...60
+  static let defaultAllowanceResetIntervalInMinutes: Int? = nil
+  static let defaultEnabledAllowanceResetIntervalInMinutes = 360
+  static let durationRange = 1...60
   static let unblockCountRange = SoftUnblockSessionState.maximumUnblockCountRange
-  static let allowanceResetIntervalRangeInHours =
-    SoftUnblockSessionState.allowanceResetIntervalRangeInHours
+  static let allowanceResetIntervalRangeInMinutes =
+    SoftUnblockSessionState.allowanceResetIntervalRangeInMinutes
+  static let resetIntervalPresetsInMinutes = [
+    5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440,
+  ]
 
   var accessDurationInMinutes: Int
   var maximumUnblockCount: Int
-  var allowanceResetIntervalInHours: Int?
+  var allowanceResetIntervalInMinutes: Int?
 
   static func decode(_ data: Data?) -> SoftUnblockStrategyData {
     guard let data,
@@ -21,7 +24,7 @@ struct SoftUnblockStrategyData: Codable, Equatable {
       return SoftUnblockStrategyData(
         accessDurationInMinutes: defaultDurationInMinutes,
         maximumUnblockCount: defaultMaximumUnblockCount,
-        allowanceResetIntervalInHours: defaultAllowanceResetIntervalInHours
+        allowanceResetIntervalInMinutes: defaultAllowanceResetIntervalInMinutes
       )
     }
 
@@ -32,19 +35,48 @@ struct SoftUnblockStrategyData: Codable, Equatable {
     try? JSONEncoder().encode(configuration.normalized)
   }
 
+  /// Reset intervals that are longer than the open time; shorter ones would keep apps always open.
+  static func resetIntervalPresets(
+    longerThan accessDurationInMinutes: Int
+  ) -> [Int] {
+    resetIntervalPresetsInMinutes.filter { $0 > accessDurationInMinutes }
+  }
+
   private var normalized: SoftUnblockStrategyData {
-    SoftUnblockStrategyData(
-      accessDurationInMinutes: min(
-        max(accessDurationInMinutes, Self.durationRange.lowerBound),
-        Self.durationRange.upperBound
-      ),
+    let duration = min(
+      max(accessDurationInMinutes, Self.durationRange.lowerBound),
+      Self.durationRange.upperBound
+    )
+
+    return SoftUnblockStrategyData(
+      accessDurationInMinutes: duration,
       maximumUnblockCount: min(
         max(maximumUnblockCount, Self.unblockCountRange.lowerBound),
         Self.unblockCountRange.upperBound
       ),
-      allowanceResetIntervalInHours: allowanceResetIntervalInHours.flatMap { interval in
-        Self.allowanceResetIntervalRangeInHours.contains(interval) ? interval : nil
+      allowanceResetIntervalInMinutes: allowanceResetIntervalInMinutes.flatMap { interval in
+        guard Self.allowanceResetIntervalRangeInMinutes.contains(interval) else { return nil }
+        return interval > duration
+          ? interval : Self.resetIntervalPresets(longerThan: duration).first
       }
     )
+  }
+}
+
+extension SoftUnblockStrategyData {
+  private enum LegacyCodingKeys: String, CodingKey {
+    case allowanceResetIntervalInHours
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    let legacyContainer = try decoder.container(keyedBy: LegacyCodingKeys.self)
+    accessDurationInMinutes = try container.decode(Int.self, forKey: .accessDurationInMinutes)
+    maximumUnblockCount = try container.decode(Int.self, forKey: .maximumUnblockCount)
+    // Settings saved before minute resets stored the interval in hours.
+    allowanceResetIntervalInMinutes =
+      try container.decodeIfPresent(Int.self, forKey: .allowanceResetIntervalInMinutes)
+      ?? legacyContainer.decodeIfPresent(Int.self, forKey: .allowanceResetIntervalInHours)
+      .map { $0 * 60 }
   }
 }
