@@ -13,6 +13,7 @@ struct BlockedProfileDataExportView: View {
     var profiles: [BlockedProfiles]
 
   @State private var selectedProfileIDs: Set<UUID> = []
+  @State private var content: DataExportContent = .sessions
   @State private var sortDirection: DataExportSortDirection = .ascending
   @State private var timeZone: DataExportTimeZone = .utc
 
@@ -27,7 +28,7 @@ struct BlockedProfileDataExportView: View {
 
   private var defaultFilename: String {
     let timestamp = Int(Date().timeIntervalSince1970)
-    return "foqos_sessions_\(timestamp)"
+    return "foqos_\(content.rawValue)_\(timestamp)"
   }
 
   var body: some View {
@@ -50,6 +51,16 @@ struct BlockedProfileDataExportView: View {
               .onTapGesture { toggleSelection(for: profile.id) }
               .accessibilityAddTraits(.isButton)
             }
+          }
+        }
+
+        Section(
+          header: Text("CSV Contents"),
+          footer: Text("Older sessions may only contain the most recent break.")
+        ) {
+          Picker("Include", selection: $content) {
+            Text("Sessions").tag(DataExportContent.sessions)
+            Text("Individual Breaks").tag(DataExportContent.breaks)
           }
         }
 
@@ -130,7 +141,8 @@ struct BlockedProfileDataExportView: View {
         forProfileIDs: Array(selectedProfileIDs),
         in: context,
         sortDirection: sortDirection,
-        timeZone: timeZone
+        timeZone: timeZone,
+        content: content
       )
       exportDocument = CSVDocument(text: csv)
       isExportPresented = true
