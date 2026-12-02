@@ -125,16 +125,15 @@ extension BlockedProfileSession {
   }
 
   func startBreak(at date: Date = Date()) {
-    let breakStartTime = date
-
     if blockedProfile.allowMultipleBreaks {
-      SharedData.resetBreak()
-      self.breakStartTime = nil
-      self.breakEndTime = nil
+      if let breakStartTime, let breakEndTime {
+        previousBreaks?.append(.init(startTime: breakStartTime, endTime: breakEndTime))
+      }
+      breakEndTime = nil
     }
 
-    SharedData.setBreakStartTime(date: breakStartTime)
-    self.breakStartTime = breakStartTime
+    breakStartTime = date
+    SharedData.updateBreakOnStart(from: toSnapshot())
   }
 
   func endBreak(at date: Date = Date()) {
@@ -211,6 +210,7 @@ extension BlockedProfileSession {
       breakStartTime: breakStartTime,
       breakEndTime: breakEndTime,
       usedBreakDurationInSeconds: usedBreakDurationInSeconds,
+      previousBreaks: previousBreaks,
       pauseStartTime: pauseStartTime,
       pauseEndTime: pauseEndTime,
       forceStarted: forceStarted
@@ -276,6 +276,7 @@ extension BlockedProfileSession {
       existingSession.breakStartTime = snapshot.breakStartTime
       existingSession.breakEndTime = snapshot.breakEndTime
       existingSession.usedBreakDurationInSeconds = snapshot.usedBreakDurationInSeconds ?? 0
+      existingSession.previousBreaks = snapshot.previousBreaks
       existingSession.pauseStartTime = snapshot.pauseStartTime
       existingSession.pauseEndTime = snapshot.pauseEndTime
       existingSession.forceStarted = snapshot.forceStarted
@@ -298,6 +299,7 @@ extension BlockedProfileSession {
     newSession.breakStartTime = snapshot.breakStartTime
     newSession.breakEndTime = snapshot.breakEndTime
     newSession.usedBreakDurationInSeconds = snapshot.usedBreakDurationInSeconds ?? 0
+    newSession.previousBreaks = snapshot.previousBreaks
     newSession.pauseStartTime = snapshot.pauseStartTime
     newSession.pauseEndTime = snapshot.pauseEndTime
 

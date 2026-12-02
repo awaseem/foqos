@@ -56,6 +56,11 @@ enum SharedData {
     var enableEmergencyUnblock: Bool?
   }
 
+  struct CompletedBreak: Codable, Equatable {
+    var startTime: Date
+    var endTime: Date
+  }
+
   // MARK: – Serializable snapshot of a session (no profile object)
   struct SessionSnapshot: Codable, Equatable {
     var id: String
@@ -68,6 +73,7 @@ enum SharedData {
     var breakStartTime: Date?
     var breakEndTime: Date?
     var usedBreakDurationInSeconds: TimeInterval? = nil
+    var previousBreaks: [CompletedBreak]? = nil
 
     var pauseStartTime: Date?
     var pauseEndTime: Date?
@@ -154,6 +160,7 @@ enum SharedData {
       tag: profileID.uuidString,
       blockedProfileId: profileID,
       startTime: Date(),
+      previousBreaks: [],
       forceStarted: true)
     activeSharedSession = session
     return session
@@ -188,17 +195,20 @@ enum SharedData {
     completedSessionsInSchedular = []
   }
 
+  static func updateBreakOnStart(from session: SessionSnapshot) {
+    guard var active = activeSharedSession, active.id == session.id else { return }
+    active.breakStartTime = session.breakStartTime
+    active.breakEndTime = session.breakEndTime
+    active.previousBreaks = session.previousBreaks
+    activeSharedSession = active
+  }
+
   static func setBreakStartTime(date: Date) {
     activeSharedSession?.breakStartTime = date
   }
 
   static func setBreakEndTime(date: Date) {
     activeSharedSession?.breakEndTime = date
-  }
-
-  static func resetBreak() {
-    activeSharedSession?.breakStartTime = nil
-    activeSharedSession?.breakEndTime = nil
   }
 
   static func setUsedBreakDurationInSeconds(_ duration: TimeInterval) {
