@@ -89,10 +89,9 @@ struct SoftUnblockDiagnostics {
       markdown += "- **Grant Session ID:** \(activeSession.sessionId)\n"
       markdown += "- **Grant Profile ID:** \(activeSession.profileId.uuidString)\n"
       markdown += "- **Maximum Unblocks:** \(activeSession.maximumUnblockCount)\n"
-      markdown += "- **Used Unblocks:** \(activeSession.usedUnblockCount)\n"
-      markdown += "- **Remaining Unblocks:** \(activeSession.remainingUnblockCount)\n"
+      markdown += "- **Used Unblocks:** \(activeSession.usedResources.count)\n"
       markdown +=
-        "- **Allowance Reset Interval:** \(resetInterval(activeSession.allowanceResetIntervalInHours))\n"
+        "- **Allowance Reset Interval:** \(resetInterval(activeSession.allowanceResetIntervalInMinutes))\n"
       markdown +=
         "- **Allowance Window Started At:** \(format(activeSession.allowanceWindowStartedAt))\n"
       markdown +=
@@ -219,7 +218,7 @@ struct SoftUnblockDiagnostics {
         "- **\(label) Access Duration:** \(configuration.accessDurationInMinutes) minutes\n"
       markdown += "- **\(label) Maximum Unblocks:** \(configuration.maximumUnblockCount)\n"
       markdown +=
-        "- **\(label) Allowance Reset:** \(resetInterval(configuration.allowanceResetIntervalInHours))\n"
+        "- **\(label) Allowance Reset:** \(resetInterval(configuration.allowanceResetIntervalInMinutes))\n"
     }
   }
 
@@ -238,8 +237,11 @@ struct SoftUnblockDiagnostics {
     value ? "Yes" : "No"
   }
 
-  private func resetInterval(_ hours: Int?) -> String {
-    hours.map { "Every \($0) hours" } ?? "Never"
+  private func resetInterval(_ minutes: Int?) -> String {
+    minutes.map {
+      "Every "
+        + Duration.seconds($0 * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+    } ?? "Never"
   }
 }
 
@@ -262,11 +264,10 @@ struct SoftUnblockDebugCard: View {
         DebugRow(label: "Grant Session ID", value: activeSession.sessionId)
         DebugRow(label: "Grant Profile ID", value: activeSession.profileId.uuidString)
         DebugRow(label: "Maximum Unblocks", value: "\(activeSession.maximumUnblockCount)")
-        DebugRow(label: "Used Unblocks", value: "\(activeSession.usedUnblockCount)")
-        DebugRow(label: "Remaining Unblocks", value: "\(activeSession.remainingUnblockCount)")
+        DebugRow(label: "Used Unblocks", value: "\(activeSession.usedResources.count)")
         DebugRow(
           label: "Allowance Reset",
-          value: resetInterval(activeSession.allowanceResetIntervalInHours)
+          value: resetInterval(activeSession.allowanceResetIntervalInMinutes)
         )
         DebugRow(
           label: "Window Started At",
@@ -482,11 +483,14 @@ struct SoftUnblockDebugCard: View {
     _ configuration: SoftUnblockStrategyData?
   ) -> String {
     guard let configuration else { return "Undecodable" }
-    return resetInterval(configuration.allowanceResetIntervalInHours)
+    return resetInterval(configuration.allowanceResetIntervalInMinutes)
   }
 
-  private func resetInterval(_ hours: Int?) -> String {
-    hours.map { "Every \($0) hours" } ?? "Never"
+  private func resetInterval(_ minutes: Int?) -> String {
+    minutes.map {
+      "Every "
+        + Duration.seconds($0 * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+    } ?? "Never"
   }
 
   private func format(_ date: Date) -> String {

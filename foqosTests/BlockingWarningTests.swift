@@ -159,7 +159,7 @@ final class BlockingWarningTests: ModelRegressionTestCase {
       createdAt: date, expiresAt: date.addingTimeInterval(300))
     SoftUnblockGrantStore.beginSession(
       sessionId: session.id, profileId: grant.profileId, maximumUnblockCount: 1,
-      allowanceResetIntervalInHours: nil, startedAt: date)
+      allowanceResetIntervalInMinutes: nil, startedAt: date)
     XCTAssertTrue(SoftUnblockGrantStore.issue(grant))
     let activity = DeviceActivityName(
       rawValue:

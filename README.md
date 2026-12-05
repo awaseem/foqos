@@ -43,7 +43,7 @@ Foqos is not affiliated with Brick, Unpluq, Blok, or Opal.
 - Timer-based sessions that end automatically after a chosen duration
 - Optional reusable break allowance that can be split across multiple breaks in a session
 - Physical unlock rules for profiles that should only stop with approved tags or codes
-- Temporary Access strategies for limited, short opens without ending the full session
+- Temporary Access strategies that let each blocked app open for X minutes every Y minutes without ending the full session
 - Pause Timer strategies for a short pause before blocking resumes
 - Smart breaks, session history, focus streaks, and profile insights
 - Live Activities for Lock Screen and Dynamic Island status
@@ -66,8 +66,8 @@ Foqos includes several ways to start and stop a blocking session. All strategies
 | `ShortcutTimerBlockingStrategy` | Manual timer sessions | Choose a duration. Stop early with the in-app Stop button. |
 | `NFCPauseTimerBlockingStrategy` | Long sessions with NFC pause control | Choose a pause duration. Scan an NFC tag once to pause, then again during the pause to fully stop. |
 | `QRPauseTimerBlockingStrategy` | Long sessions with QR or barcode pause control | Choose a pause duration. Scan a QR code or barcode once to pause, then again during the pause to fully stop. |
-| `NFCSoftUnblockBlockingStrategy` | Limited temporary access with NFC stop | Keep blocking active but allow a configured number of short opens. Stop the session with an NFC tag. |
-| `QRSoftUnblockBlockingStrategy` | Limited temporary access with QR or barcode stop | Keep blocking active but allow a configured number of short opens. Stop the session with a QR code or barcode. |
+| `NFCSoftUnblockBlockingStrategy` | Limited temporary access with NFC stop | Keep blocking active but give each app or category its own short opens, optionally reset every few minutes or hours. Stop the session with an NFC tag. |
+| `QRSoftUnblockBlockingStrategy` | Limited temporary access with QR or barcode stop | Keep blocking active but give each app or category its own short opens, optionally reset every few minutes or hours. Stop the session with a QR code or barcode. |
 
 Strict unlocks can require specific physical unlock items. When a profile has an approved NFC tag, QR code, or barcode configured, other tags and codes cannot stop that profile.
 

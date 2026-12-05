@@ -97,8 +97,12 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     }
 
     let configuration = SoftUnblockStrategyData.decode(snapshot.strategyData)
-    guard session.remainingUnblockCount > 0 else {
-      return exhaustedSoftUnblockConfiguration(session: session)
+    let remainingUnblockCount = session.remainingUnblockCount(for: presentation.resource)
+    guard remainingUnblockCount > 0 else {
+      return exhaustedSoftUnblockConfiguration(
+        session: session,
+        resourceName: presentation.resourceName
+      )
     }
 
     let accessMinutes = configuration.accessDurationInMinutes
@@ -108,8 +112,9 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
       title: application.localizedDisplayName ?? presentation.resourceName
     )
     var allowanceLines = [
-      "\(presentation.resourceName) (\(session.remainingUnblockCount)/\(session.maximumUnblockCount))",
-      breakAllowanceIndicator(for: session),
+      "\(presentation.resourceName) (\(remainingUnblockCount)/\(session.maximumUnblockCount))",
+      breakAllowanceIndicator(
+        remaining: remainingUnblockCount, maximum: session.maximumUnblockCount),
     ]
     if let resetDescription = allowanceResetDescription(for: session) {
       allowanceLines.append(resetDescription)
@@ -142,12 +147,13 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
   }
 
   private func exhaustedSoftUnblockConfiguration(
-    session: SoftUnblockSessionState
+    session: SoftUnblockSessionState,
+    resourceName: String
   ) -> ShieldConfiguration {
     let usageText =
       session.maximumUnblockCount == 1
-      ? "You already used your open for this session."
-      : "You used all \(session.maximumUnblockCount) opens for this session."
+      ? "You already used your open for \(resourceName)."
+      : "You used all \(session.maximumUnblockCount) opens for \(resourceName)."
     let subtitle = [usageText, allowanceResetDescription(for: session)]
       .compactMap { $0 }
       .joined(separator: " ")
@@ -174,7 +180,7 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
   }
 
   private func allowanceResetDescription(for session: SoftUnblockSessionState) -> String? {
-    guard session.allowanceResetIntervalInHours != nil,
+    guard session.allowanceResetIntervalInMinutes != nil,
       let nextAllowanceResetAt = session.nextAllowanceResetAt
     else {
       return nil
@@ -190,15 +196,9 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     return "Resets in \(remainingMinutes)m"
   }
 
-  private func breakAllowanceIndicator(for session: SoftUnblockSessionState) -> String {
-    let availableBreaks = Array(
-      repeating: "●",
-      count: session.remainingUnblockCount
-    )
-    let usedBreaks = Array(
-      repeating: "○",
-      count: session.maximumUnblockCount - session.remainingUnblockCount
-    )
+  private func breakAllowanceIndicator(remaining: Int, maximum: Int) -> String {
+    let availableBreaks = Array(repeating: "●", count: remaining)
+    let usedBreaks = Array(repeating: "○", count: maximum - remaining)
     return (availableBreaks + usedBreaks).joined(separator: "  ")
   }
 

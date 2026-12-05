@@ -9,7 +9,7 @@ final class SoftUnblockTests: XCTestCase {
     let configuration = SoftUnblockStrategyData(
       accessDurationInMinutes: 30,
       maximumUnblockCount: 6,
-      allowanceResetIntervalInHours: 12
+      allowanceResetIntervalInMinutes: 720
     )
     let encoded = SoftUnblockStrategyData.encode(configuration)
 
@@ -27,7 +27,7 @@ final class SoftUnblockTests: XCTestCase {
       configuration.maximumUnblockCount,
       SoftUnblockStrategyData.defaultMaximumUnblockCount
     )
-    XCTAssertNil(configuration.allowanceResetIntervalInHours)
+    XCTAssertNil(configuration.allowanceResetIntervalInMinutes)
   }
 
   func testLifecycleRegistryBeginsSessionWithDefaultConfiguration() {
@@ -54,7 +54,7 @@ final class SoftUnblockTests: XCTestCase {
       SoftUnblockStrategyData.defaultMaximumUnblockCount
     )
     XCTAssertEqual(session?.allowanceWindowStartedAt, startedAt)
-    XCTAssertNil(session?.allowanceResetIntervalInHours)
+    XCTAssertNil(session?.allowanceResetIntervalInMinutes)
   }
 
   func testLifecycleRegistryBeginsSessionWithSavedConfiguration() {
@@ -64,7 +64,7 @@ final class SoftUnblockTests: XCTestCase {
     let configuration = SoftUnblockStrategyData(
       accessDurationInMinutes: 30,
       maximumUnblockCount: 6,
-      allowanceResetIntervalInHours: 12
+      allowanceResetIntervalInMinutes: 720
     )
     let startedAt = Date(timeIntervalSince1970: 1_000_000)
 
@@ -81,12 +81,12 @@ final class SoftUnblockTests: XCTestCase {
     let session = SoftUnblockGrantStore.currentSession(at: startedAt)
     XCTAssertEqual(session?.maximumUnblockCount, configuration.maximumUnblockCount)
     XCTAssertEqual(
-      session?.allowanceResetIntervalInHours,
-      configuration.allowanceResetIntervalInHours
+      session?.allowanceResetIntervalInMinutes,
+      configuration.allowanceResetIntervalInMinutes
     )
     XCTAssertEqual(
       session?.nextAllowanceResetAt,
-      startedAt.addingTimeInterval(12 * 60 * 60)
+      startedAt.addingTimeInterval(720 * 60)
     )
   }
 
@@ -145,32 +145,32 @@ final class SoftUnblockTests: XCTestCase {
 
   func testAllowanceDoesNotResetBeforeBoundary() {
     let start = Date(timeIntervalSince1970: 1_000_000)
-    var session = makeSession(startedAt: start, resetHours: 6, usedUnblocks: 2)
+    var session = makeSession(startedAt: start, resetMinutes: 360, usedResources: [appA, appA])
 
     XCTAssertFalse(
       session.resetAllowanceIfNeeded(at: start.addingTimeInterval((6 * 60 * 60) - 1))
     )
-    XCTAssertEqual(session.usedUnblockCount, 2)
+    XCTAssertEqual(session.usedResources, [appA, appA])
   }
 
   func testAllowanceResetsAtBoundary() {
     let start = Date(timeIntervalSince1970: 1_000_000)
-    var session = makeSession(startedAt: start, resetHours: 6, usedUnblocks: 2)
+    var session = makeSession(startedAt: start, resetMinutes: 360, usedResources: [appA, appA])
     let boundary = start.addingTimeInterval(6 * 60 * 60)
 
     XCTAssertTrue(session.resetAllowanceIfNeeded(at: boundary))
-    XCTAssertEqual(session.usedUnblockCount, 0)
+    XCTAssertEqual(session.usedResources, [])
     XCTAssertEqual(session.allowanceWindowStartedAt, boundary)
     XCTAssertEqual(session.nextAllowanceResetAt, boundary.addingTimeInterval(6 * 60 * 60))
   }
 
   func testAllowanceAdvancesAcrossMissedWindows() {
     let start = Date(timeIntervalSince1970: 1_000_000)
-    var session = makeSession(startedAt: start, resetHours: 6, usedUnblocks: 2)
+    var session = makeSession(startedAt: start, resetMinutes: 360, usedResources: [appA, appA])
     let currentDate = start.addingTimeInterval((19 * 60 * 60) + 10)
 
     XCTAssertTrue(session.resetAllowanceIfNeeded(at: currentDate))
-    XCTAssertEqual(session.usedUnblockCount, 0)
+    XCTAssertEqual(session.usedResources, [])
     XCTAssertEqual(
       session.allowanceWindowStartedAt,
       start.addingTimeInterval(18 * 60 * 60)
@@ -183,17 +183,17 @@ final class SoftUnblockTests: XCTestCase {
 
   func testNeverResetPreservesUsage() {
     let start = Date(timeIntervalSince1970: 1_000_000)
-    var session = makeSession(startedAt: start, resetHours: nil, usedUnblocks: 2)
+    var session = makeSession(startedAt: start, resetMinutes: nil, usedResources: [appA, appA])
 
     XCTAssertFalse(
       session.resetAllowanceIfNeeded(at: start.addingTimeInterval(48 * 60 * 60))
     )
-    XCTAssertEqual(session.usedUnblockCount, 2)
+    XCTAssertEqual(session.usedResources, [appA, appA])
   }
 
   func testRollbackOnlyMatchesCurrentAllowanceWindow() {
     let start = Date(timeIntervalSince1970: 1_000_000)
-    var session = makeSession(startedAt: start, resetHours: 6, usedUnblocks: 2)
+    var session = makeSession(startedAt: start, resetMinutes: 360, usedResources: [appA, appA])
     let resetBoundary = start.addingTimeInterval(6 * 60 * 60)
     session.resetAllowanceIfNeeded(at: resetBoundary)
 
@@ -242,7 +242,7 @@ final class SoftUnblockTests: XCTestCase {
       sessionId: sessionId,
       profileId: profile.id,
       maximumUnblockCount: 3,
-      allowanceResetIntervalInHours: nil,
+      allowanceResetIntervalInMinutes: nil,
       startedAt: Date().addingTimeInterval(-60 * 60)
     )
     let token = try JSONDecoder().decode(
@@ -270,21 +270,137 @@ final class SoftUnblockTests: XCTestCase {
     XCTAssertNil(SoftUnblockGrantStore.grant(id: grant.id, sessionId: sessionId))
   }
 
+  func testOpensAreCountedPerApp() throws {
+    SoftUnblockGrantStore.clearAll()
+    defer { SoftUnblockGrantStore.clearAll() }
+
+    let profileId = UUID()
+    let sessionId = UUID().uuidString
+    let now = Date()
+    SoftUnblockGrantStore.beginSession(
+      sessionId: sessionId,
+      profileId: profileId,
+      maximumUnblockCount: 1,
+      allowanceResetIntervalInMinutes: 10,
+      startedAt: now
+    )
+    func grant(_ resource: SoftUnblockResource) -> SoftUnblockGrant {
+      SoftUnblockGrant(
+        id: UUID(), sessionId: sessionId, profileId: profileId, resource: resource,
+        createdAt: now, expiresAt: now.addingTimeInterval(60))
+    }
+
+    XCTAssertTrue(SoftUnblockGrantStore.issue(grant(appA)))
+    XCTAssertFalse(SoftUnblockGrantStore.issue(grant(appA)))
+    XCTAssertTrue(SoftUnblockGrantStore.issue(grant(appB)))
+
+    let session = try XCTUnwrap(SoftUnblockGrantStore.currentSession(at: now))
+    XCTAssertEqual(session.remainingUnblockCount(for: appA), 0)
+    XCTAssertEqual(session.remainingUnblockCount(for: appB), 0)
+  }
+
+  func testRollbackRestoresOnlyThatAppsOpen() {
+    SoftUnblockGrantStore.clearAll()
+    defer { SoftUnblockGrantStore.clearAll() }
+
+    let profileId = UUID()
+    let sessionId = UUID().uuidString
+    let now = Date()
+    SoftUnblockGrantStore.beginSession(
+      sessionId: sessionId, profileId: profileId, maximumUnblockCount: 1,
+      allowanceResetIntervalInMinutes: nil, startedAt: now)
+    let grantA = SoftUnblockGrant(
+      id: UUID(), sessionId: sessionId, profileId: profileId, resource: appA,
+      createdAt: now, expiresAt: now.addingTimeInterval(60))
+    let grantB = SoftUnblockGrant(
+      id: UUID(), sessionId: sessionId, profileId: profileId, resource: appB,
+      createdAt: now, expiresAt: now.addingTimeInterval(60))
+    XCTAssertTrue(SoftUnblockGrantStore.issue(grantA))
+    XCTAssertTrue(SoftUnblockGrantStore.issue(grantB))
+
+    SoftUnblockGrantStore.rollbackIssuedGrant(id: grantA.id, sessionId: sessionId)
+
+    XCTAssertEqual(SoftUnblockGrantStore.currentSession(at: now)?.usedResources, [appB])
+  }
+
+  func testMinuteResetInterval() {
+    let start = Date(timeIntervalSince1970: 1_000_000)
+    var session = makeSession(startedAt: start, resetMinutes: 10, usedResources: [appA])
+
+    XCTAssertFalse(session.resetAllowanceIfNeeded(at: start.addingTimeInterval(10 * 60 - 1)))
+    XCTAssertEqual(session.remainingUnblockCount(for: appA), 2)
+    XCTAssertTrue(session.resetAllowanceIfNeeded(at: start.addingTimeInterval(10 * 60)))
+    XCTAssertEqual(session.remainingUnblockCount(for: appA), 3)
+    XCTAssertEqual(session.nextAllowanceResetAt, start.addingTimeInterval(20 * 60))
+  }
+
+  func testResetMustBeLongerThanOpenTime() {
+    func normalized(open: Int, every reset: Int) -> Int? {
+      SoftUnblockStrategyData.decode(
+        SoftUnblockStrategyData.encode(
+          SoftUnblockStrategyData(
+            accessDurationInMinutes: open,
+            maximumUnblockCount: 1,
+            allowanceResetIntervalInMinutes: reset
+          )
+        )
+      ).allowanceResetIntervalInMinutes
+    }
+
+    XCTAssertEqual(normalized(open: 1, every: 10), 10)
+    XCTAssertEqual(normalized(open: 30, every: 10), 45)
+    XCTAssertEqual(normalized(open: 10, every: 10), 15)
+    XCTAssertEqual(normalized(open: 60, every: 60), 90)
+  }
+
+  func testLegacyHourSettingsDecodeAsMinutes() throws {
+    let configuration = SoftUnblockStrategyData.decode(
+      Data(
+        #"{"accessDurationInMinutes":15,"maximumUnblockCount":3,"allowanceResetIntervalInHours":6}"#
+          .utf8))
+    XCTAssertEqual(configuration.allowanceResetIntervalInMinutes, 360)
+    XCTAssertEqual(configuration.accessDurationInMinutes, 15)
+
+    let legacySession = SoftUnblockSessionState(
+      sessionId: "session", profileId: UUID(), maximumUnblockCount: 3,
+      allowanceResetIntervalInMinutes: nil,
+      allowanceWindowStartedAt: Date(timeIntervalSince1970: 1_000_000),
+      nextAllowanceResetAt: Date(timeIntervalSince1970: 1_021_600), usedResources: [])
+    var json = try XCTUnwrap(
+      JSONSerialization.jsonObject(with: JSONEncoder().encode(legacySession)) as? [String: Any])
+    json["usedResources"] = nil
+    json["allowanceResetIntervalInHours"] = 6
+    json["usedUnblockCount"] = 2
+
+    let session = try JSONDecoder().decode(
+      SoftUnblockSessionState.self, from: JSONSerialization.data(withJSONObject: json))
+    XCTAssertEqual(session.allowanceResetIntervalInMinutes, 360)
+    XCTAssertEqual(session.usedResources, [])
+    XCTAssertEqual(session.nextAllowanceResetAt, legacySession.nextAllowanceResetAt)
+  }
+
+  private let appA = SoftUnblockResource.application(
+    try! JSONDecoder().decode(
+      ApplicationToken.self, from: Data(#"{"data":"AAECAwQFBgcICQ=="}"#.utf8)))
+  private let appB = SoftUnblockResource.application(
+    try! JSONDecoder().decode(
+      ApplicationToken.self, from: Data(#"{"data":"CQgHBgUEAwIBAA=="}"#.utf8)))
+
   private func makeSession(
     startedAt: Date,
-    resetHours: Int?,
-    usedUnblocks: Int
+    resetMinutes: Int?,
+    usedResources: [SoftUnblockResource]
   ) -> SoftUnblockSessionState {
     SoftUnblockSessionState(
       sessionId: UUID().uuidString,
       profileId: UUID(),
       maximumUnblockCount: 3,
-      allowanceResetIntervalInHours: resetHours,
+      allowanceResetIntervalInMinutes: resetMinutes,
       allowanceWindowStartedAt: startedAt,
-      nextAllowanceResetAt: resetHours.map {
-        startedAt.addingTimeInterval(TimeInterval($0 * 60 * 60))
+      nextAllowanceResetAt: resetMinutes.map {
+        startedAt.addingTimeInterval(TimeInterval($0 * 60))
       },
-      usedUnblockCount: usedUnblocks
+      usedResources: usedResources
     )
   }
 }
