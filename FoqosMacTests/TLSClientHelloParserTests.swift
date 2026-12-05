@@ -1,3 +1,4 @@
+import Darwin
 import Network
 import Security
 import XCTest
@@ -51,6 +52,22 @@ final class TLSClientHelloParserTests: XCTestCase {
 
     XCTAssertFalse(rules.shouldBlock("notyoutube.com"))
     XCTAssertFalse(rules.shouldBlock("example.com"))
+  }
+
+  func testGivenCDNAlias_WhenInspectingTLS_ThenOnlyBlockedServerNamesMatch() throws {
+    let rules = FilterRules(isEnabled: true, domains: ["reddit.com"])
+    let decision = WebFlowDecision.evaluate(
+      hostname: "reddit.map.fastly.net", port: "443", socketProtocol: IPPROTO_TCP, rules: rules)
+    XCTAssertEqual(decision, .inspectTLS)
+
+    for (serverName, shouldBlock) in [("www.reddit.com", true), ("example.com", false)] {
+      let hello = try captureClientHello(serverName: serverName, version: .TLSv13)
+      guard case .hostname(let hostname) = TLSClientHelloParser.parse(hello) else {
+        XCTFail("Missing TLS server name for \(serverName)")
+        continue
+      }
+      XCTAssertEqual(rules.shouldBlock(hostname), shouldBlock, serverName)
+    }
   }
 
   func testRequestsMoreBytesForFragmentedClientHello() throws {
