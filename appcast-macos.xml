@@ -6,6 +6,19 @@
         <description>Foqos for Mac release updates.</description>
         <language>en</language>
         <item>
+            <title>0.1.7</title>
+            <pubDate>Sat, 05 Dec 2026 16:24:07 -0600</pubDate>
+            <link>https://github.com/awaseem/foqos/releases/tag/mac-v0.1.7</link>
+            <sparkle:version>886</sparkle:version>
+            <sparkle:shortVersionString>0.1.7</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# Foqos for Mac 0.1.7
+
+Fixed an issue where Chrome could still open a blocked website such as Reddit when the connection used a content delivery network.
+]]></description>
+            <enclosure url="https://github.com/awaseem/foqos/releases/download/mac-v0.1.7/Foqos-for-Mac-0.1.7.dmg" length="8920134" type="application/octet-stream" sparkle:edSignature="YopK/ftu36PjcPG5HeFjcmjpJmZHf2NaAy3pDjAMXI/ea7WbbiHu9Akn3sTJYWn2JD4m1Den80+VxNgJTBupDQ=="/>
+        </item>
+        <item>
             <title>0.1.6</title>
             <pubDate>Tue, 15 Sep 2026 19:28:35 -0600</pubDate>
             <link>https://github.com/awaseem/foqos/releases/tag/mac-v0.1.6</link>
@@ -30,19 +43,6 @@ See the GitHub release for details.
 See the GitHub release for details.
 ]]></description>
             <enclosure url="https://github.com/awaseem/foqos/releases/download/mac-v0.1.5/Foqos-for-Mac-0.1.5.dmg" length="9953735" type="application/octet-stream" sparkle:edSignature="pPhfsLmR3mQbGoBeosU4XtwyEyAxwNWXT23tbC2M/UQaYh8pn4cCoQq2G5JN0yl/Sq7g58ZCOCLFCGUW+pYXBw=="/>
-        </item>
-        <item>
-            <title>0.1.4</title>
-            <pubDate>Sat, 22 Aug 2026 00:29:47 -0600</pubDate>
-            <link>https://github.com/awaseem/foqos/releases/tag/mac-v0.1.4</link>
-            <sparkle:version>823</sparkle:version>
-            <sparkle:shortVersionString>0.1.4</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Foqos for Mac 0.1.4
-
-See the GitHub release for details.
-]]></description>
-            <enclosure url="https://github.com/awaseem/foqos/releases/download/mac-v0.1.4/Foqos-for-Mac-0.1.4.dmg" length="10200013" type="application/octet-stream" sparkle:edSignature="q65Auejhyi4NMXgwDd2px0eTiwzHh4qH+caBr1eCxUPnVe82QZmcZYEZ1Y1MhYlJeW4FDqckkW54Y+M0p4VMDg=="/>
         </item>
     </channel>
 </rss>

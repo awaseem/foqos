@@ -168,24 +168,23 @@ final class FilterDataProvider: NEFilterDataProvider {
       return .allow()
     }
 
-    if let hostname = hostname(for: flow) {
-      return rules.shouldBlock(hostname) ? loggedDrop(hostname) : .allow()
-    }
-
-    if socketFlow.socketProtocol == IPPROTO_UDP, endpoint.port == "443" {
-      return .drop()
-    }
-
-    guard socketFlow.socketProtocol == IPPROTO_TCP, endpoint.port == "443" else {
+    let hostname = hostname(for: flow)
+    switch WebFlowDecision.evaluate(
+      hostname: hostname, port: endpoint.port, socketProtocol: socketFlow.socketProtocol,
+      rules: rules
+    ) {
+    case .allow:
       return .allow()
+    case .drop:
+      return loggedDrop(hostname)
+    case .inspectTLS:
+      return .filterDataVerdict(
+        withFilterInbound: false,
+        peekInboundBytes: 0,
+        filterOutbound: true,
+        peekOutboundBytes: TLSClientHelloParser.initialByteCount
+      )
     }
-
-    return .filterDataVerdict(
-      withFilterInbound: false,
-      peekInboundBytes: 0,
-      filterOutbound: true,
-      peekOutboundBytes: TLSClientHelloParser.initialByteCount
-    )
   }
 
   private func dataVerdict(
@@ -200,8 +199,10 @@ final class FilterDataProvider: NEFilterDataProvider {
     return .drop()
   }
 
-  private func loggedDrop(_ hostname: String) -> NEFilterNewFlowVerdict {
-    logger.debug("Blocked hostname: \(hostname, privacy: .private)")
+  private func loggedDrop(_ hostname: String?) -> NEFilterNewFlowVerdict {
+    if let hostname {
+      logger.debug("Blocked hostname: \(hostname, privacy: .private)")
+    }
     return .drop()
   }
 
