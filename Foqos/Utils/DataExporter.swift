@@ -11,21 +11,19 @@ enum DataExportTimeZone: Hashable {
   case local
 }
 
+enum DataExportContent: String, Hashable {
+  case sessions
+  case breaks
+}
+
 struct DataExporter {
   static func exportSessionsCSV(
     forProfileIDs profileIDs: [UUID],
     in context: ModelContext,
     sortDirection: DataExportSortDirection = .ascending,
-    timeZone: DataExportTimeZone = .utc
+    timeZone: DataExportTimeZone = .utc,
+    content: DataExportContent = .sessions
   ) throws -> String {
-    var lines: [String] = [
-      "session_id,profile_name,start_time,end_time,break_start_time,break_end_time"
-    ]
-
-    if profileIDs.isEmpty {
-      return lines.joined(separator: "\n")
-    }
-
     let order: SortOrder = (sortDirection == .ascending) ? .forward : .reverse
     let descriptor = FetchDescriptor<BlockedProfileSession>(
       predicate: #Predicate { session in
@@ -33,30 +31,70 @@ struct DataExporter {
       },
       sortBy: [SortDescriptor(\.startTime, order: order)]
     )
-
-    let sessions = try context.fetch(descriptor)
-
+    let sessions = profileIDs.isEmpty ? [] : try context.fetch(descriptor)
     let dateFormatter = makeISO8601Formatter(timeZone: timeZone)
-    lines.reserveCapacity(sessions.count + 1)
-    for session in sessions {
-      let id = session.id
-      let profileName = session.blockedProfile.name
-      let start = dateFormatter.string(from: session.startTime)
-      let end = session.endTime.map { dateFormatter.string(from: $0) } ?? ""
-      let breakStart = session.breakStartTime.map { dateFormatter.string(from: $0) } ?? ""
-      let breakEnd = session.breakEndTime.map { dateFormatter.string(from: $0) } ?? ""
 
-      let row = [id, profileName, start, end, breakStart, breakEnd]
-        .map { escapeCSVField($0) }
-        .joined(separator: ",")
-      lines.append(row)
+    func timestamp(_ date: Date?) -> String {
+      date.map { dateFormatter.string(from: $0) } ?? ""
     }
 
-    return lines.joined(separator: "\n")
+    var rows: [[String]]
+    switch content {
+    case .sessions:
+      rows = [
+        [
+          "session_id", "profile_name", "start_time", "end_time", "break_start_time",
+          "break_end_time", "break_count", "total_break_seconds",
+        ]
+      ]
+      for session in sessions {
+        let breaks = recordedBreaks(for: session)
+        let breakCount = session.previousBreaks == nil ? "" : String(breaks.count)
+        let totalBreakDuration =
+          session.previousBreaks == nil
+          ? session.totalBreakDuration
+          : breaks.reduce(0) { $0 + (breakDuration(from: $1.start, to: $1.end) ?? 0) }
+        rows.append([
+          session.id, session.blockedProfile.name, timestamp(session.startTime),
+          timestamp(session.endTime), timestamp(session.breakStartTime),
+          timestamp(session.breakEndTime), breakCount, String(totalBreakDuration),
+        ])
+      }
+    case .breaks:
+      rows = [
+        ["session_id", "profile_name", "break_start_time", "break_end_time", "duration_seconds"]
+      ]
+      for session in sessions {
+        let breaks = recordedBreaks(for: session)
+        let sortedBreaks = sortDirection == .ascending ? breaks : Array(breaks.reversed())
+        for (start, end) in sortedBreaks {
+          let duration = breakDuration(from: start, to: end).map { String($0) } ?? ""
+          rows.append([
+            session.id, session.blockedProfile.name, timestamp(start), timestamp(end), duration,
+          ])
+        }
+      }
+    }
+
+    return rows.map { $0.map(escapeCSVField).joined(separator: ",") }.joined(separator: "\n")
+  }
+
+  private static func recordedBreaks(for session: BlockedProfileSession)
+    -> [(start: Date, end: Date?)]
+  {
+    var breaks = (session.previousBreaks ?? []).map { ($0.startTime, Optional($0.endTime)) }
+    if let start = session.breakStartTime {
+      breaks.append((start, session.breakEndTime ?? session.endTime))
+    }
+    return breaks
+  }
+
+  private static func breakDuration(from start: Date, to end: Date?) -> TimeInterval? {
+    end.map { max(0, $0.timeIntervalSince(start)) }
   }
 
   private static func escapeCSVField(_ field: String) -> String {
-    if field.contains(",") || field.contains("\"") || field.contains("\n") {
+    if field.contains(",") || field.contains("\"") || field.contains(where: \.isNewline) {
       let escaped = field.replacingOccurrences(of: "\"", with: "\"\"")
       return "\"\(escaped)\""
     }

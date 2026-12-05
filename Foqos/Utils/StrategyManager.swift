@@ -615,12 +615,14 @@ class StrategyManager: ObservableObject {
 
     let previousStart = session.breakStartTime
     let previousEnd = session.breakEndTime
+    let previousBreaks = session.previousBreaks
     session.startBreak()
     do {
       try context.save()
     } catch {
       session.breakStartTime = previousStart
       session.breakEndTime = previousEnd
+      session.previousBreaks = previousBreaks
       SharedData.createActiveSharedSession(for: session.toSnapshot())
       DeviceActivityCenterUtil.removeBreakTimerActivity(for: session.blockedProfile)
       appBlocker.activateRestrictions(for: BlockedProfiles.getSnapshot(for: session.blockedProfile))

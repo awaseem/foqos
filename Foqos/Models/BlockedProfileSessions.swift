@@ -14,6 +14,8 @@ class BlockedProfileSession {
   var breakStartTime: Date?
   var breakEndTime: Date?
   var usedBreakDurationInSeconds: TimeInterval = 0
+  // A nil history marks sessions created before break tracking.
+  var previousBreaks: [SharedData.CompletedBreak]? = nil
 
   var pauseStartTime: Date?
   var pauseEndTime: Date?
@@ -29,6 +31,7 @@ class BlockedProfileSession {
     self.tag = tag
     self.blockedProfile = blockedProfile
     self.startTime = Date()
+    self.previousBreaks = []
     self.forceStarted = forceStarted
 
     // Add this session to the profile's sessions array
